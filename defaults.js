@@ -2,8 +2,8 @@
 self.RSC_DEFAULTS = {
   extensionEnabled: true,
   sidebarMode: "default",
-  autoExpand: true,
-  showRelated: true,
+  autoExpand: false,
+  relatedMode: "grid",
   innerScrollbar: true,
   outerScrollbar: false,
   compactMargins: true,

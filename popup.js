@@ -1,6 +1,7 @@
 const extensionToggle = document.getElementById("extensionToggle");
 const extensionToggleLabel = document.getElementById("extensionToggleLabel");
 const sidebarModeSelect = document.getElementById("sidebarMode");
+const relatedModeSelect = document.getElementById("relatedMode");
 const commentsWidth = document.getElementById("commentsWidth");
 const commentsWidthValue = document.getElementById("commentsWidthValue");
 const commentsWidthReset = document.getElementById("commentsWidthReset");
@@ -53,11 +54,20 @@ const SIDEBAR_ONLY_CONTROLS = new Set([
 
 // Sub-controls to dim when the master extension is off.
 const SUB_CONTROLS = Object.keys(DEFAULTS).filter(
-  (key) => key !== "extensionEnabled" && key !== "sidebarMode" && key !== "themeOverride",
+  (key) => key !== "extensionEnabled" && key !== "sidebarMode" && key !== "relatedMode" && key !== "themeOverride",
 );
+
+function resolveRelatedMode(values = {}) {
+  if (values.relatedMode) return values.relatedMode;
+  return values.showRelated === false ? "hidden" : DEFAULTS.relatedMode;
+}
 
 function setSidebarMode(mode) {
   if (sidebarModeSelect) sidebarModeSelect.value = mode;
+}
+
+function setRelatedMode(mode) {
+  if (relatedModeSelect) relatedModeSelect.value = mode;
 }
 
 function setCommentsWidthDisplay(value) {
@@ -93,6 +103,9 @@ function syncControlAvailability(extensionOn, sidebarMode) {
   const sidebarRow = sidebarModeSelect?.closest(".row");
   if (sidebarModeSelect) sidebarModeSelect.disabled = !extensionOn;
   sidebarRow?.classList.toggle("dimmer", !extensionOn);
+  const relatedRow = relatedModeSelect?.closest(".row");
+  if (relatedModeSelect) relatedModeSelect.disabled = !extensionOn;
+  relatedRow?.classList.toggle("dimmer", !extensionOn);
   commentsWidthReset?.classList.toggle("dimmer", !extensionOn || sidebarMode === "disabled");
   if (commentsWidthReset) commentsWidthReset.style.pointerEvents = !extensionOn || sidebarMode === "disabled" ? "none" : "";
 
@@ -126,12 +139,13 @@ async function sendToActiveTab(message) {
     // Ignore tabs where the content script is not injected.
   }
 }
-chrome.storage.local.get(STORAGE_KEYS, (d) => {
+chrome.storage.local.get([...STORAGE_KEYS, "showRelated"], (d) => {
   currentThemeOverride = d.themeOverride;
   const sidebarMode = d.sidebarMode ?? DEFAULTS.sidebarMode;
 
   if (extensionToggle) extensionToggle.checked = d.extensionEnabled ?? DEFAULTS.extensionEnabled;
   setSidebarMode(sidebarMode);
+  setRelatedMode(resolveRelatedMode(d));
   
   for (const id of SUB_CONTROLS) {
     const el = document.getElementById(id);
@@ -175,6 +189,12 @@ sidebarModeSelect?.addEventListener("change", async (e) => {
   await sendToActiveTab({ action: "setLayoutSettings" });
 });
 
+relatedModeSelect?.addEventListener("change", async (e) => {
+  const mode = e.target.value;
+  await chrome.storage.local.set({ relatedMode: mode });
+  await sendToActiveTab({ action: "setLayoutSettings", key: "relatedMode", value: mode });
+});
+
 for (const id of SUB_CONTROLS) {
   const el = document.getElementById(id);
   if (!el) continue;
@@ -215,6 +235,7 @@ resetBtn.addEventListener("click", async () => {
   
   if (extensionToggle) extensionToggle.checked = DEFAULTS.extensionEnabled;
   setSidebarMode(DEFAULTS.sidebarMode);
+  setRelatedMode(DEFAULTS.relatedMode);
   for (const id of SUB_CONTROLS) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -239,6 +260,10 @@ chrome.storage.onChanged.addListener((changes) => {
 
   if (changes.sidebarMode) {
     setSidebarMode(changes.sidebarMode.newValue ?? DEFAULTS.sidebarMode);
+  }
+
+  if (changes.relatedMode) {
+    setRelatedMode(changes.relatedMode.newValue ?? DEFAULTS.relatedMode);
   }
 
   if (changes.extensionEnabled) {

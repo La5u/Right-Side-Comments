@@ -107,3 +107,147 @@ html.rsc-enabled.rsc-custom-width #secondary.ytd-watch-flexy {
   width: var(--comments-width) !important;
   flex: 0 0 var(--comments-width) !important;
 }
+
+/* Related videos mosaic grid below video description */
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell {
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 0 0 32px;
+  box-sizing: border-box;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell #related {
+  width: 100%;
+  margin: 0;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-related-chip-cloud-renderer {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell ytd-watch-next-secondary-results-renderer > #items > ytd-item-section-renderer > #contents,
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell ytd-watch-next-secondary-results-renderer > #items:not(:has(> ytd-item-section-renderer)) {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 24px 16px;
+  align-items: start;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell :is(
+  ytd-continuation-item-renderer,
+  yt-related-chip-cloud-renderer,
+  ytd-reel-shelf-renderer,
+  ytd-shelf-renderer,
+  ytd-message-renderer,
+  ytd-rich-section-renderer
+) {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+/* Modern YouTube lockup cards in vertical Home-style layout */
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  min-width: 0;
+  display: block !important;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model > div,
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model :is(
+  .yt-lockup-view-model,
+  .yt-lockup-view-model-wiz,
+  .ytLockupViewModelHost,
+  .ytLockupViewModelHorizontal
+) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  gap: 12px !important;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model > div > a,
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model :is(
+  .yt-lockup-view-model__content-image,
+  .yt-lockup-view-model-wiz__content-image,
+  .ytLockupViewModelContentImage
+) {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: auto !important;
+  flex: none !important;
+  margin: 0 !important;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model :is(yt-thumbnail-view-model, yt-collection-thumbnail-view-model) {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model > div > div,
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model :is(
+  .yt-lockup-view-model__metadata,
+  .yt-lockup-view-model-wiz__metadata,
+  .ytLockupViewModelMetadata
+),
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell yt-lockup-view-model yt-lockup-metadata-view-model {
+  width: 100% !important;
+  max-width: none !important;
+  flex: 1 1 auto !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  min-width: 0;
+}
+
+/* Legacy compact renderers in vertical Home-style layout */
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell :is(
+  ytd-compact-video-renderer,
+  ytd-compact-playlist-renderer,
+  ytd-compact-radio-renderer,
+  ytd-compact-movie-renderer
+) {
+  margin: 0 !important;
+  width: 100%;
+  min-width: 0;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell :is(
+  ytd-compact-video-renderer,
+  ytd-compact-playlist-renderer,
+  ytd-compact-radio-renderer,
+  ytd-compact-movie-renderer
+) #dismissible {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell :is(
+  ytd-compact-video-renderer,
+  ytd-compact-playlist-renderer,
+  ytd-compact-radio-renderer,
+  ytd-compact-movie-renderer
+) :is(ytd-thumbnail, ytd-playlist-thumbnail) {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9;
+  margin-right: 0 !important;
+  flex: none !important;
+}
+
+html.rsc-enabled.rsc-related-grid #rsc-related-grid-shell :is(
+  ytd-compact-video-renderer,
+  ytd-compact-playlist-renderer,
+  ytd-compact-radio-renderer,
+  ytd-compact-movie-renderer
+) :is(.details, .metadata) {
+  width: 100% !important;
+  padding-right: 24px;
+  min-width: 0;
+  box-sizing: border-box;
+}

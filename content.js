@@ -4,6 +4,7 @@ const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS);
 const withDefaults = (values = {}) =>
   Object.fromEntries(SETTINGS_KEYS.map((key) => [key, values[key] ?? DEFAULT_SETTINGS[key]]));
 const COMMENTS_SHELL_ID = "rsc-comments-shell";
+const RELATED_GRID_SHELL_ID = "rsc-related-grid-shell";
 const COMMENTS_MAX_HEIGHT = "calc(100vh - 75px)";
 // Comments is the only toggle directly under the player's quick actions (like/dislike are nested); aria-label is localized.
 const BUILTIN_COMMENT_BUTTON_SELECTOR = "yt-player-quick-action-buttons > toggle-button-view-model button";
@@ -35,8 +36,15 @@ function abortRuns() {
 let cachedSettings = { ...DEFAULT_SETTINGS };
 let resizeRafId = 0;
 
+function resolveRelatedMode(values = {}) {
+  if (values.relatedMode) return values.relatedMode;
+  return values.showRelated === false ? "hidden" : DEFAULT_SETTINGS.relatedMode;
+}
+
 async function syncSettings() {
-  cachedSettings = withDefaults(await chrome.storage.local.get(SETTINGS_KEYS));
+  const stored = await chrome.storage.local.get([...SETTINGS_KEYS, "showRelated"]);
+  cachedSettings = withDefaults(stored);
+  cachedSettings.relatedMode = resolveRelatedMode(stored);
 }
 
 function waitFor(target, { signal, root = document.documentElement } = {}) {
@@ -70,8 +78,42 @@ function waitFor(target, { signal, root = document.documentElement } = {}) {
   });
 }
 
-function setRelatedDisplay(rel, showRelated) {
-  if (rel) rel.style.display = showRelated ? "" : "none";
+function restoreRelatedLayout(related = qs("#related")) {
+  const shell = qs(`#${RELATED_GRID_SHELL_ID}`);
+  if (related && shell?.contains(related)) {
+    const target = qs("div#secondary.ytd-watch-flexy #secondary-inner") || qs("div#secondary.ytd-watch-flexy");
+    if (target) target.append(related);
+  }
+  shell?.remove();
+}
+
+function applyRelatedLayout(relatedMode, related = qs("#related")) {
+  if (!related) {
+    if (relatedMode !== "grid") qs(`#${RELATED_GRID_SHELL_ID}`)?.remove();
+    return;
+  }
+
+  if (relatedMode === "hidden") {
+    restoreRelatedLayout(related);
+    related.style.display = "none";
+    return;
+  }
+
+  if (relatedMode === "grid" && !document.fullscreenElement) {
+    const below = qs("ytd-watch-flexy #below");
+    if (!below) {
+      related.style.display = "";
+      return;
+    }
+    const shell = qs(`#${RELATED_GRID_SHELL_ID}`) || Object.assign(document.createElement("div"), { id: RELATED_GRID_SHELL_ID });
+    if (below.lastElementChild !== shell) below.append(shell);
+    if (related.parentNode !== shell) shell.append(related);
+    related.style.display = "";
+    return;
+  }
+
+  restoreRelatedLayout(related);
+  related.style.display = "";
 }
 
 function ensureCommentsShell(sec) {
@@ -101,7 +143,7 @@ function placeSidebarNode(sec, node, { related, pinComments } = {}) {
     return true;
   }
 
-  if (related?.parentNode && related.parentNode !== node) {
+  if (related?.parentNode && sec.contains(related) && related.parentNode !== node) {
     related.parentNode.insertBefore(node, related);
     return true;
   }
@@ -170,7 +212,7 @@ function clearUiSettings() {
   removeBlurButton();
   const root = document.documentElement;
   const widthChanged = root?.classList.contains("rsc-custom-width") || root?.style.getPropertyValue("--comments-width");
-  root?.classList.remove("rsc-enabled", "rsc-hide-inner-scrollbar", "rsc-hide-outer-scrollbar", "rsc-compact-margins", "rsc-hide-side-margins", "rsc-custom-width", "rsc-spoiler");
+  root?.classList.remove("rsc-enabled", "rsc-hide-inner-scrollbar", "rsc-hide-outer-scrollbar", "rsc-compact-margins", "rsc-hide-side-margins", "rsc-custom-width", "rsc-spoiler", "rsc-related-grid");
   root?.style.removeProperty("--comments-width");
   if (widthChanged) window.dispatchEvent(new Event("resize"));
 }
@@ -205,12 +247,12 @@ async function waitForCurrentWatchVideo(watch, signal) {
   });
 }
 
-function applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComments } = {}, sec, comments, related) {
+function applySidebarOrder({ relatedMode, staticCommentBox: isStatic, pinComments } = {}, sec, comments, related) {
   if (!sec || !comments) return false;
 
   const shell = qs(`#${COMMENTS_SHELL_ID}`, sec);
-  const relatedEl = related || qs("#related", sec);
-  setRelatedDisplay(relatedEl, showRelated);
+  const relatedEl = related || qs("#related");
+  applyRelatedLayout(relatedMode, relatedEl);
 
   // Fixes YouTube reordering comments/related videos when the watch page crosses a resize breakpoint.
   const useStaticBox = isStatic !== false;
@@ -231,17 +273,22 @@ function applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComment
   return true;
 }
 
-async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox: isStatic, pinComments } = {}, signal = startRun("layout")) {
+async function toggleSidebar(sidebarEnabled, { relatedMode, staticCommentBox: isStatic, pinComments } = {}, signal = startRun("layout")) {
   if (!supportedVideoPage()) return;
 
   if (!sidebarEnabled) {
-    return restoreDefaultSidebarLayout(signal);
+    const restored = await restoreDefaultSidebarLayout(signal);
+    if (cachedSettings.extensionEnabled) {
+      const related = relatedMode === "grid" ? await waitFor("#related", { signal }) : qs("#related");
+      if (!signal?.aborted) applyRelatedLayout(relatedMode, related);
+    }
+    return restored;
   }
 
   const [sec, comments, related] = await Promise.all([
     waitFor("div#secondary.ytd-watch-flexy", { signal }), // full name required so it only works on watch pages
     waitFor("ytd-comments#comments", { signal }),
-    showRelated ? waitFor("#related", { signal }) : qs("#related"),
+    relatedMode !== "hidden" ? waitFor("#related", { signal }) : qs("#related"),
   ]);
   if (signal.aborted || !sec) return false;
 
@@ -250,10 +297,10 @@ async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox: is
     return false;
   }
 
-  return applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComments }, sec, comments, related);
+  return applySidebarOrder({ relatedMode, staticCommentBox: isStatic, pinComments }, sec, comments, related);
 }
 
-function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, hideSideMargins, spoilerMode, spoilerBlur }, sidebarMode) {
+function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, hideSideMargins, spoilerMode, spoilerBlur, relatedMode }, sidebarMode) {
   const root = document.documentElement;
   if (!root) return;
   const isDefaultSidebar = sidebarMode === "default";
@@ -267,6 +314,7 @@ function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, comme
   root.classList.toggle("rsc-hide-outer-scrollbar", outerScrollbar);
   root.classList.toggle("rsc-hide-side-margins", nextHideSideMargins);
   root.classList.toggle("rsc-custom-width", Boolean(nextWidth));
+  root.classList.toggle("rsc-related-grid", relatedMode === "grid" && !document.fullscreenElement);
   applySpoilerSettings({ spoilerMode, spoilerBlur, sidebarMode });
 
   if (nextWidth) {
@@ -321,6 +369,7 @@ async function applySidebarLayoutState() {
 
   if (cachedSettings.sidebarMode === "builtin") {
     await applyBuiltinSidebar();
+    applyRelatedLayout(cachedSettings.relatedMode);
   } else {
     qs(BUILTIN_COMMENT_CLOSE_BUTTON_SELECTOR)?.click();
     await toggleSidebar(cachedSettings.sidebarMode === "default", cachedSettings);
@@ -338,13 +387,14 @@ async function applyFromStorage() {
 
   if (!cachedSettings.extensionEnabled) {
     clearUiSettings();
-    setRelatedDisplay(related, true);
+    restoreRelatedLayout(related);
+    if (related) related.style.display = "";
     await toggleSidebar(false, cachedSettings);
     qs(BUILTIN_COMMENT_CLOSE_BUTTON_SELECTOR)?.click();
     await applyDescriptionBehavior(false);
     return;
   }
-  if (cachedSettings.sidebarMode !== "default") setRelatedDisplay(related, cachedSettings.showRelated);
+  if (cachedSettings.sidebarMode !== "default") applyRelatedLayout(cachedSettings.relatedMode, related);
   applyUiSettings(cachedSettings, cachedSettings.sidebarMode);
   
   await applySidebarLayoutState();
@@ -356,11 +406,15 @@ function scheduleSidebarReflow() {
   if (resizeRafId) cancelAnimationFrame(resizeRafId);
   resizeRafId = requestAnimationFrame(() => {
     resizeRafId = 0;
-    if (!supportedVideoPage() || !cachedSettings.extensionEnabled || cachedSettings.sidebarMode !== "default" || document.fullscreenElement) return;
-    const sec = qs("div#secondary.ytd-watch-flexy");
-    const comments = qs("ytd-comments#comments");
-    const related = qs("#related");
-    applySidebarOrder(cachedSettings, sec, comments, related);
+    if (!supportedVideoPage() || !cachedSettings.extensionEnabled || document.fullscreenElement) return;
+    if (cachedSettings.sidebarMode === "default") {
+      const sec = qs("div#secondary.ytd-watch-flexy");
+      const comments = qs("ytd-comments#comments");
+      const related = qs("#related");
+      applySidebarOrder(cachedSettings, sec, comments, related);
+      return;
+    }
+    applyRelatedLayout(cachedSettings.relatedMode);
   });
 }
 
@@ -373,8 +427,15 @@ document.addEventListener("fullscreenchange", async () => {
   await syncSettings();
 
   if (document.fullscreenElement) {
+    if (cachedSettings.extensionEnabled && supportedVideoPage()) {
+      applyUiSettings(cachedSettings, cachedSettings.sidebarMode);
+      restoreRelatedLayout();
+    }
     await applyFullscreenComments();
   } else {
+    if (cachedSettings.extensionEnabled && supportedVideoPage()) {
+      applyUiSettings(cachedSettings, cachedSettings.sidebarMode);
+    }
     await applySidebarLayoutState();
   }
 });
@@ -397,18 +458,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 const messageHandlers = {
   async setAutoExpand({ value } = {}) {
     await applyDescriptionBehavior(value ?? cachedSettings.autoExpand);
-  },
-  async setShowRelated({ value } = {}) {
-    const showRelated = value ?? cachedSettings.showRelated;
-    if (!cachedSettings.extensionEnabled) {
-      setRelatedDisplay(qs("#related"), true);
-      return;
-    }
-    if (cachedSettings.sidebarMode === "default" && !document.fullscreenElement) {
-      await toggleSidebar(true, { ...cachedSettings, showRelated });
-      return;
-    }
-    setRelatedDisplay(qs("#related"), showRelated);
   },
   async setUiSettings({ commentsWidth } = {}) {
     if (!cachedSettings.extensionEnabled) {
