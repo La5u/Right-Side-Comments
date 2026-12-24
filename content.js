@@ -91,18 +91,39 @@ function resetCommentStyles(comments) {
   Object.assign(comments.style, { maxHeight: "", overflowY: "" });
 }
 
+// Last sidebar scroll position for the current video; moving or hiding the comments resets the real one.
+let savedScroll = null;
+const currentVideoKey = () => new URL(location.href).searchParams.get("v") || location.pathname;
+const getCommentsScroller = () => qs(`#${COMMENTS_SHELL_ID}`) || qs("#secondary ytd-comments#comments");
+
+function saveScroll({ target }) {
+  if (target !== getCommentsScroller() || !target.clientHeight) return;
+  savedScroll = { video: currentVideoKey(), top: target.scrollTop };
+}
+
+function restoreScroll() {
+  const scroller = getCommentsScroller();
+  if (!scroller?.clientHeight || savedScroll?.video !== currentVideoKey()) return;
+  if (scroller.scrollTop !== savedScroll.top) scroller.scrollTop = savedScroll.top;
+}
+
+// Restores once the comments are visible again, e.g. after leaving fullscreen.
+const scrollerResizeObserver = new ResizeObserver(restoreScroll);
+
 function placeSidebarNode(sec, node, { related, pinComments } = {}) {
   if (!sec || !node) return false;
 
   if (pinComments) {
     const anchor = qs("#secondary-inner", sec) || sec.firstElementChild;
-    if (anchor && anchor !== node && anchor.parentNode === sec) sec.insertBefore(node, anchor);
+    if (anchor && anchor !== node && anchor.parentNode === sec) {
+      if (node.nextElementSibling !== anchor) sec.insertBefore(node, anchor);
+    }
     else if (node.parentNode !== sec) sec.append(node);
     return true;
   }
 
   if (related?.parentNode && related.parentNode !== node) {
-    related.parentNode.insertBefore(node, related);
+    if (node.nextElementSibling !== related) related.parentNode.insertBefore(node, related);
     return true;
   }
 
@@ -219,6 +240,8 @@ function applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComment
     placeSidebarNode(sec, comments, { related: relatedEl, pinComments });
 
     shell?.remove();
+    scrollerResizeObserver.observe(comments);
+    restoreScroll();
     return true;
   }
 
@@ -228,6 +251,8 @@ function applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComment
   if (comments.parentNode !== ensuredShell) ensuredShell?.append(comments);
 
   placeSidebarNode(sec, ensuredShell, { related: relatedEl, pinComments });
+  scrollerResizeObserver.observe(ensuredShell);
+  restoreScroll();
   return true;
 }
 
@@ -379,6 +404,8 @@ document.addEventListener("fullscreenchange", async () => {
   }
 });
 window.addEventListener("resize", scheduleSidebarReflow);
+// Scroll events don't bubble, so listen in the capture phase.
+document.addEventListener("scroll", saveScroll, { capture: true, passive: true });
 
 // Keep cachedSettings in sync with storage; the on/off toggle (popup or shortcut) re-applies every YouTube tab.
 chrome.storage.onChanged.addListener((changes, areaName) => {
