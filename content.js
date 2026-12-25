@@ -190,7 +190,7 @@ function applySpoilerSettings() {
 
 let resizer = null;
 
-// Only the grip follows the pointer; the page resizes once, on release, through the storage listener.
+// Only the grip follows the pointer; the page resizes once, on release.
 function createResizer() {
   const grip = Object.assign(document.createElement("div"), { id: "rsc-resizer", title: "Drag to resize comments" });
   let drag = {};
@@ -218,9 +218,13 @@ function createResizer() {
     grip.style.transform = `translateX(${(drag.width - drag.start) * drag.sign}px)`;
   });
   grip.addEventListener("pointercancel", () => { drag.width = 0; });
-  grip.addEventListener("lostpointercapture", async () => {
-    if (drag.width) await chrome.storage.local.set({ commentsWidth: Math.round((drag.width / drag.total) * 1000) / 10 });
+  grip.addEventListener("lostpointercapture", () => {
     grip.style.transform = "";
+    if (!drag.width) return;
+    // Applied in the same frame, before saving; otherwise the grip flashes back to where the drag started.
+    cachedSettings.commentsWidth = Math.round((drag.width / drag.total) * 1000) / 10;
+    applyUiSettings();
+    chrome.storage.local.set({ commentsWidth: cachedSettings.commentsWidth });
   });
   return grip;
 }
