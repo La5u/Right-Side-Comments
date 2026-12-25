@@ -216,10 +216,12 @@ function createResizer() {
     if (!grip.hasPointerCapture(pointerId) || (!drag.width && Math.abs(moved) < 3)) return; // a click, not a drag
     drag.width = Math.max(drag.min, Math.min(drag.max, drag.start + moved));
     grip.style.transform = `translateX(${(drag.width - drag.start) * drag.sign}px)`;
+    grip.classList.toggle("rsc-limit", drag.width === drag.min || drag.width === drag.max);
   });
   grip.addEventListener("pointercancel", () => { drag.width = 0; });
   grip.addEventListener("lostpointercapture", () => {
     grip.style.transform = "";
+    grip.classList.remove("rsc-limit");
     if (!drag.width) return;
     // Applied in the same frame, before saving; otherwise the grip flashes back to where the drag started.
     cachedSettings.commentsWidth = Math.round((drag.width / drag.total) * 1000) / 10;

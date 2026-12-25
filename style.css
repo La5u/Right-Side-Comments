@@ -139,6 +139,10 @@ html.rsc-enabled.rsc-custom-width #secondary.ytd-watch-flexy {
   opacity: 1;
 }
 
+#rsc-resizer.rsc-limit::after {
+  background-color: #f03;
+}
+
 ytd-watch-flexy:is([fullscreen], :not([is-two-columns_])) #rsc-resizer {
   display: none;
 }
