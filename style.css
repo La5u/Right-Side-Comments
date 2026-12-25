@@ -83,12 +83,10 @@ html.rsc-enabled.rsc-hide-side-margins #columns {
 }
 
 /* Inner scrollbar - hides scrollbar on comments box */
-html.rsc-enabled.rsc-hide-inner-scrollbar ytd-comments#comments,
 html.rsc-enabled.rsc-hide-inner-scrollbar #rsc-comments-shell {
   scrollbar-width: none;
 }
 
-html.rsc-enabled.rsc-hide-inner-scrollbar ytd-comments#comments::-webkit-scrollbar,
 html.rsc-enabled.rsc-hide-inner-scrollbar #rsc-comments-shell::-webkit-scrollbar {
   display: none;
 }

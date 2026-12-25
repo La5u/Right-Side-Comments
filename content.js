@@ -74,11 +74,12 @@ function setRelatedDisplay(rel, showRelated) {
   if (rel) rel.style.display = showRelated ? "" : "none";
 }
 
-function ensureCommentsShell(sec) {
-  if (!sec) return null;
+// Fixed height, or only as tall as the comments, up to the same limit.
+function ensureCommentsShell(sec, fixedHeight) {
   const shell = qs(`#${COMMENTS_SHELL_ID}`, sec) || Object.assign(document.createElement("div"), { id: COMMENTS_SHELL_ID });
   Object.assign(shell.style, {
-    height: COMMENTS_MAX_HEIGHT,
+    height: fixedHeight ? COMMENTS_MAX_HEIGHT : "",
+    maxHeight: COMMENTS_MAX_HEIGHT,
     overflowY: "auto",
     marginBottom: "20px",
     width: "100%",
@@ -87,14 +88,10 @@ function ensureCommentsShell(sec) {
   return shell;
 }
 
-function resetCommentStyles(comments) {
-  Object.assign(comments.style, { maxHeight: "", overflowY: "" });
-}
-
 // Last sidebar scroll position for the current video; moving or hiding the comments resets the real one.
 let savedScroll = null;
 const currentVideoKey = () => new URL(location.href).searchParams.get("v") || location.pathname;
-const getCommentsScroller = () => qs(`#${COMMENTS_SHELL_ID}`) || qs("#secondary ytd-comments#comments");
+const getCommentsScroller = () => qs(`#${COMMENTS_SHELL_ID}`);
 
 function saveScroll({ target }) {
   if (target !== getCommentsScroller() || !target.clientHeight) return;
@@ -255,7 +252,6 @@ async function restoreDefaultSidebarLayout(signal) {
   if (!sec || !comments) return false;
 
   // Restore the default YouTube layout.
-  resetCommentStyles(comments);
   const below = await waitFor("#below", { signal });
   if (signal?.aborted || !below) return false;
   below.append(comments);
@@ -279,37 +275,23 @@ async function waitForCurrentWatchVideo(watch, signal) {
   });
 }
 
-function applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComments } = {}, sec, comments, related) {
+function applySidebarOrder({ showRelated, staticCommentBox, pinComments } = {}, sec, comments, related) {
   if (!sec || !comments) return false;
 
-  const shell = qs(`#${COMMENTS_SHELL_ID}`, sec);
   const relatedEl = related || qs("#related", sec);
   setRelatedDisplay(relatedEl, showRelated);
 
-  // Fixes YouTube reordering comments/related videos when the watch page crosses a resize breakpoint.
-  const useStaticBox = isStatic !== false;
-  if (!useStaticBox) {
-    Object.assign(comments.style, { maxHeight: COMMENTS_MAX_HEIGHT, overflowY: "auto" });
-    placeSidebarNode(sec, comments, { related: relatedEl, pinComments });
+  // Our own box also survives YouTube reordering comments/related videos when the page crosses a resize breakpoint.
+  const shell = ensureCommentsShell(sec, staticCommentBox);
+  if (comments.parentNode !== shell) shell.append(comments);
 
-    shell?.remove();
-    scrollerResizeObserver.observe(comments);
-    restoreScroll();
-    return true;
-  }
-
-  // Fixes the same responsive reorder while preserving the persistent shell container.
-  const ensuredShell = ensureCommentsShell(sec);
-  resetCommentStyles(comments);
-  if (comments.parentNode !== ensuredShell) ensuredShell?.append(comments);
-
-  placeSidebarNode(sec, ensuredShell, { related: relatedEl, pinComments });
-  scrollerResizeObserver.observe(ensuredShell);
+  placeSidebarNode(sec, shell, { related: relatedEl, pinComments });
+  scrollerResizeObserver.observe(shell);
   restoreScroll();
   return true;
 }
 
-async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox: isStatic, pinComments } = {}, signal = startRun("layout")) {
+async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox, pinComments } = {}, signal = startRun("layout")) {
   if (!supportedVideoPage()) return;
 
   if (!sidebarEnabled) {
@@ -328,7 +310,7 @@ async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox: is
     return false;
   }
 
-  return applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComments }, sec, comments, related);
+  return applySidebarOrder({ showRelated, staticCommentBox, pinComments }, sec, comments, related);
 }
 
 function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, resizeGrip, hideSideMargins, sidebarMode } = cachedSettings) {

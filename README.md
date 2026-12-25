@@ -20,7 +20,7 @@ Move YouTube comments to the right sidebar on watch pages.
 
 - `Drag to resize`: adds a grip next to the video for resizing the comments (15-40%) in both `Default` and `Built-in` sidebar modes. Turning it off keeps the width; `Reset` restores the default.
 - `Compact comments`: tighter comment spacing.
-- `Static comment box`: keeps a fixed container in place while comments load, preventing UI layout shifts.
+- `Fixed height`: keeps the comments box the same height while comments load. Turn it off to shrink the box when there are few comments.
 - `Hide side margins`: remove spacing on the left and right sides of the video.
 
 ## Defaults
