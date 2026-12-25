@@ -180,15 +180,62 @@ async function placeBlurButton() {
 }
 
 // The button shows while spoiler mode is on; the blur also needs the button's state on. Neither applies without a sidebar.
-function applySpoilerSettings({ spoilerMode, spoilerBlur, sidebarMode } = cachedSettings) {
+function applySpoilerSettings() {
+  const { spoilerMode, spoilerBlur, sidebarMode } = cachedSettings;
   const spoilerOn = Boolean(spoilerMode) && sidebarMode !== "disabled";
   document.documentElement?.classList.toggle("rsc-spoiler", spoilerOn && Boolean(spoilerBlur));
   if (spoilerOn) placeBlurButton();
   else removeBlurButton();
 }
 
+let resizer = null;
+
+// Only the grip follows the pointer; the page resizes once, on release, through the storage listener.
+function createResizer() {
+  const grip = Object.assign(document.createElement("div"), { id: "rsc-resizer", title: "Drag to resize comments" });
+  let drag = {};
+  grip.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    grip.setPointerCapture(event.pointerId);
+    const columns = grip.closest("#columns");
+    const [total, video, comments] = [columns, qs("#primary", columns), grip.parentElement].map((el) => {
+      const { width, minWidth, direction } = getComputedStyle(el);
+      return { width: parseFloat(width), min: parseFloat(minWidth) || 0, sign: direction === "rtl" ? 1 : -1 };
+    });
+    drag = {
+      x: event.clientX,
+      total: total.width,
+      start: comments.width,
+      sign: comments.sign,
+      min: Math.max(total.width * 0.15, comments.min),
+      max: Math.min(total.width * 0.4, comments.width + video.width - video.min),
+    };
+  });
+  grip.addEventListener("pointermove", ({ pointerId, clientX }) => {
+    const moved = (clientX - drag.x) * drag.sign;
+    if (!grip.hasPointerCapture(pointerId) || (!drag.width && Math.abs(moved) < 3)) return; // a click, not a drag
+    drag.width = Math.max(drag.min, Math.min(drag.max, drag.start + moved));
+    grip.style.transform = `translateX(${(drag.width - drag.start) * drag.sign}px)`;
+  });
+  grip.addEventListener("pointercancel", () => { drag.width = 0; });
+  grip.addEventListener("lostpointercapture", async () => {
+    if (drag.width) await chrome.storage.local.set({ commentsWidth: Math.round((drag.width / drag.total) * 1000) / 10 });
+    grip.style.transform = "";
+  });
+  return grip;
+}
+
+async function toggleResizer(show) {
+  const signal = startRun("resizer");
+  if (!show) return resizer?.remove();
+  const sec = await waitFor("div#secondary.ytd-watch-flexy", { signal });
+  resizer ||= createResizer();
+  if (sec && resizer.parentNode !== sec) sec.append(resizer);
+}
+
 function clearUiSettings() {
   removeBlurButton();
+  toggleResizer(false);
   const root = document.documentElement;
   const widthChanged = root?.classList.contains("rsc-custom-width") || root?.style.getPropertyValue("--comments-width");
   root?.classList.remove("rsc-enabled", "rsc-hide-inner-scrollbar", "rsc-hide-outer-scrollbar", "rsc-compact-margins", "rsc-hide-side-margins", "rsc-custom-width", "rsc-spoiler");
@@ -278,7 +325,7 @@ async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox: is
   return applySidebarOrder({ showRelated, staticCommentBox: isStatic, pinComments }, sec, comments, related);
 }
 
-function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, hideSideMargins, spoilerMode, spoilerBlur }, sidebarMode) {
+function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, resizeGrip, hideSideMargins, sidebarMode } = cachedSettings) {
   const root = document.documentElement;
   if (!root) return;
   const isDefaultSidebar = sidebarMode === "default";
@@ -292,7 +339,8 @@ function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, comme
   root.classList.toggle("rsc-hide-outer-scrollbar", outerScrollbar);
   root.classList.toggle("rsc-hide-side-margins", nextHideSideMargins);
   root.classList.toggle("rsc-custom-width", Boolean(nextWidth));
-  applySpoilerSettings({ spoilerMode, spoilerBlur, sidebarMode });
+  applySpoilerSettings();
+  toggleResizer(resizeGrip && sidebarMode !== "disabled");
 
   if (nextWidth) {
     root.style.setProperty("--comments-width", nextWidth);
@@ -370,7 +418,7 @@ async function applyFromStorage() {
     return;
   }
   if (cachedSettings.sidebarMode !== "default") setRelatedDisplay(related, cachedSettings.showRelated);
-  applyUiSettings(cachedSettings, cachedSettings.sidebarMode);
+  applyUiSettings();
   
   await applySidebarLayoutState();
   await applyDescriptionBehavior(cachedSettings.autoExpand);
@@ -407,7 +455,7 @@ window.addEventListener("resize", scheduleSidebarReflow);
 // Scroll events don't bubble, so listen in the capture phase.
 document.addEventListener("scroll", saveScroll, { capture: true, passive: true });
 
-// Keep cachedSettings in sync with storage; the on/off toggle (popup or shortcut) re-applies every YouTube tab.
+// Keep cachedSettings in sync with storage; every YouTube tab picks up the change.
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   for (const key of SETTINGS_KEYS) {
@@ -416,9 +464,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     }
   }
   if (changes.extensionEnabled) applyFromStorage();
-  else if ((changes.spoilerMode || changes.spoilerBlur || changes.sidebarMode) && cachedSettings.extensionEnabled && supportedVideoPage()) {
-    applySpoilerSettings();
-  }
+  else if (cachedSettings.extensionEnabled && supportedVideoPage()) applyUiSettings();
 });
 
 const messageHandlers = {
@@ -437,16 +483,6 @@ const messageHandlers = {
     }
     setRelatedDisplay(qs("#related"), showRelated);
   },
-  async setUiSettings({ commentsWidth } = {}) {
-    if (!cachedSettings.extensionEnabled) {
-      clearUiSettings();
-      return;
-    }
-    applyUiSettings(
-      { ...cachedSettings, commentsWidth: commentsWidth === undefined ? cachedSettings.commentsWidth : commentsWidth },
-      cachedSettings.sidebarMode,
-    );
-  },
   async setLayoutSettings({ key, value } = {}) {
     if (!key) {
       await applyFromStorage();
@@ -454,7 +490,7 @@ const messageHandlers = {
     }
     await syncSettings();
     if (SETTINGS_KEYS.includes(key)) cachedSettings[key] = value ?? DEFAULT_SETTINGS[key];
-    if (cachedSettings.extensionEnabled && supportedVideoPage()) applyUiSettings(cachedSettings, cachedSettings.sidebarMode);
+    if (cachedSettings.extensionEnabled && supportedVideoPage()) applyUiSettings();
     await applySidebarLayoutState();
   },
 };

@@ -105,5 +105,40 @@ html.rsc-enabled.rsc-hide-outer-scrollbar::-webkit-scrollbar {
 /* Comments width - only when user has set it */
 html.rsc-enabled.rsc-custom-width #secondary.ytd-watch-flexy {
   width: var(--comments-width) !important;
-  flex: 0 0 var(--comments-width) !important;
+  flex: 0 1 var(--comments-width) !important; /* shrinks when YouTube's minimum video width leaves less room */
+}
+
+/* Resize grip in the gap beside the video. Only the grip itself can be grabbed. */
+#rsc-resizer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -16px;
+  z-index: 10;
+  cursor: col-resize;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+}
+
+/* A 4x48 bar with a larger hit area, centered on the comments box while the page scrolls */
+#rsc-resizer::after {
+  content: "";
+  position: sticky;
+  top: calc(50vh - 2px);
+  display: block;
+  width: 4px;
+  height: 48px;
+  padding: 8px 6px;
+  border-radius: 8px / 10px;
+  background: var(--yt-spec-text-secondary, var(--yt-sys-color-baseline--text-secondary, #888)) content-box;
+  opacity: 0.4;
+  pointer-events: auto;
+}
+
+#rsc-resizer:is(:hover, :active)::after {
+  opacity: 1;
+}
+
+ytd-watch-flexy:is([fullscreen], :not([is-two-columns_])) #rsc-resizer {
+  display: none;
 }

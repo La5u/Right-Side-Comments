@@ -12,6 +12,7 @@ self.RSC_DEFAULTS = {
   spoilerBlur: true,
   pinComments: false,
   fullscreenComments: false,
+  resizeGrip: false,
   commentsWidth: null,
   hideSideMargins: false,
   themeOverride: null,

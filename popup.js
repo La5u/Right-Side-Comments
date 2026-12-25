@@ -1,14 +1,10 @@
 const extensionToggle = document.getElementById("extensionToggle");
 const extensionToggleLabel = document.getElementById("extensionToggleLabel");
 const sidebarModeSelect = document.getElementById("sidebarMode");
-const commentsWidth = document.getElementById("commentsWidth");
-const commentsWidthValue = document.getElementById("commentsWidthValue");
 const commentsWidthReset = document.getElementById("commentsWidthReset");
 const resetBtn = document.getElementById("resetBtn");
 const themeToggle = document.getElementById("themeToggle");
 const versionLabel = document.getElementById("versionLabel");
-let currentThemeOverride = null;
-const COMMENTS_WIDTH_AUTO_LABEL = "Auto";
 
 // Collapsible sections
 const defaults = { advanced: false };
@@ -40,8 +36,6 @@ document.querySelectorAll(".section-title").forEach(title => {
 // Default values matching content.js DEFAULT_SETTINGS
 const DEFAULTS = self.RSC_DEFAULTS;
 
-const STORAGE_KEYS = Object.keys(DEFAULTS);
-
 // Controls that become unavailable when the sidebar is off.
 const SIDEBAR_ONLY_CONTROLS = new Set([
   "compactMargins",
@@ -51,62 +45,28 @@ const SIDEBAR_ONLY_CONTROLS = new Set([
   "hideSideMargins",
 ]);
 
-// Sub-controls to dim when the master extension is off.
-const SUB_CONTROLS = Object.keys(DEFAULTS).filter(
-  (key) => key !== "extensionEnabled" && key !== "sidebarMode" && key !== "themeOverride",
-);
+// Checkboxes to dim when the master extension is off.
+const SUB_CONTROLS = Object.keys(DEFAULTS).filter((key) => document.getElementById(key)?.type === "checkbox");
 
-function setSidebarMode(mode) {
-  if (sidebarModeSelect) sidebarModeSelect.value = mode;
-}
+// Shows the stored settings; runs when the popup opens and on every change.
+async function render() {
+  const settings = await chrome.storage.local.get(DEFAULTS);
+  const { extensionEnabled, sidebarMode, themeOverride } = settings;
 
-function setCommentsWidthDisplay(value) {
-  const hasValue = value != null && value !== "";
-  commentsWidth.value = hasValue ? value : "";
-  commentsWidthValue.textContent = hasValue ? `${value}%` : COMMENTS_WIDTH_AUTO_LABEL;
-}
+  if (themeOverride) document.documentElement.dataset.theme = themeOverride;
+  else document.documentElement.removeAttribute("data-theme");
 
-function getSystemTheme() {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-}
-
-function applyThemeWithOverride() {
-  if (currentThemeOverride === "dark" || currentThemeOverride === "light") {
-    applyTheme(currentThemeOverride);
-  } else {
-    document.documentElement.removeAttribute("data-theme");
-  }
-}
-
-function syncAvailabilityFromCurrentState() {
-  syncControlAvailability(
-    extensionToggle?.checked ?? DEFAULTS.extensionEnabled,
-    sidebarModeSelect?.value ?? DEFAULTS.sidebarMode,
-  );
-}
-
-function syncControlAvailability(extensionOn, sidebarMode) {
-  const sidebarRow = sidebarModeSelect?.closest(".row");
-  if (sidebarModeSelect) sidebarModeSelect.disabled = !extensionOn;
-  sidebarRow?.classList.toggle("dimmer", !extensionOn);
-  commentsWidthReset?.classList.toggle("dimmer", !extensionOn || sidebarMode === "disabled");
-  if (commentsWidthReset) commentsWidthReset.style.pointerEvents = !extensionOn || sidebarMode === "disabled" ? "none" : "";
+  extensionToggle.checked = extensionEnabled;
+  sidebarModeSelect.value = sidebarMode;
+  sidebarModeSelect.disabled = !extensionEnabled;
+  sidebarModeSelect.closest(".row").classList.toggle("dimmer", !extensionEnabled);
 
   for (const id of SUB_CONTROLS) {
     const el = document.getElementById(id);
-    if (!el) continue;
-    const sidebarOnly = SIDEBAR_ONLY_CONTROLS.has(id);
-    const disabled = !extensionOn || (id === "commentsWidth" ? sidebarMode === "disabled" : sidebarMode !== "default" && sidebarOnly);
-    el.disabled = disabled;
-    el.closest(".row")?.classList.toggle("dimmer", disabled);
-    if (id === "commentsWidth") {
-      el.previousElementSibling?.classList.toggle("dimmer", disabled);
-      el.classList.toggle("dimmer", disabled);
-    }
+    const unavailable = id === "resizeGrip" ? sidebarMode === "disabled" : sidebarMode !== "default" && SIDEBAR_ONLY_CONTROLS.has(id);
+    el.checked = settings[id];
+    el.disabled = !extensionEnabled || unavailable;
+    el.closest(".row").classList.toggle("dimmer", el.disabled);
   }
 }
 
@@ -114,7 +74,7 @@ function syncControlAvailability(extensionOn, sidebarMode) {
 async function updateShortcutLabel() {
   const commands = await chrome.commands.getAll();
   const shortcut = commands.find((c) => c.name === "toggle-comments-sidebar")?.shortcut;
-  if (extensionToggleLabel) extensionToggleLabel.textContent = shortcut ? `Extension (${shortcut})` : "Extension";
+  extensionToggleLabel.textContent = shortcut ? `Extension (${shortcut})` : "Extension";
 }
 
 async function sendToActiveTab(message) {
@@ -126,133 +86,38 @@ async function sendToActiveTab(message) {
     // Ignore tabs where the content script is not injected.
   }
 }
-chrome.storage.local.get(STORAGE_KEYS, (d) => {
-  currentThemeOverride = d.themeOverride;
-  const sidebarMode = d.sidebarMode ?? DEFAULTS.sidebarMode;
 
-  if (extensionToggle) extensionToggle.checked = d.extensionEnabled ?? DEFAULTS.extensionEnabled;
-  setSidebarMode(sidebarMode);
-  
-  for (const id of SUB_CONTROLS) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    if (id === "commentsWidth") {
-      setCommentsWidthDisplay(d.commentsWidth ?? DEFAULTS.commentsWidth);
-      continue;
-    }
-    if (el.tagName === "INPUT" && el.type !== "checkbox") continue;
-    el.checked = d[id] ?? DEFAULTS[id];
-  }
-
-  applyThemeWithOverride();
-  syncAvailabilityFromCurrentState();
-});
+render();
+chrome.storage.onChanged.addListener(render);
 updateShortcutLabel();
+versionLabel.textContent = `v${chrome.runtime.getManifest().version}`;
 
-const version = chrome.runtime.getManifest().version;
-versionLabel.textContent = `v${version}`;
-
-themeToggle.addEventListener("click", async () => {
-  const currentTheme = currentThemeOverride === "dark" || currentThemeOverride === "light" 
-    ? currentThemeOverride 
-    : getSystemTheme();
-  const nextTheme = currentTheme === "dark" ? "light" : "dark";
-  currentThemeOverride = nextTheme;
-  await chrome.storage.local.set({ themeOverride: nextTheme });
-  applyTheme(nextTheme);
+themeToggle.addEventListener("click", () => {
+  const current = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  chrome.storage.local.set({ themeOverride: current === "dark" ? "light" : "dark" });
 });
 
-extensionToggle?.addEventListener("change", async (e) => {
-  const enabled = e.target.checked;
-  await chrome.storage.local.set({ extensionEnabled: enabled });
-  syncAvailabilityFromCurrentState();
-});
+extensionToggle.addEventListener("change", () => chrome.storage.local.set({ extensionEnabled: extensionToggle.checked }));
 
-sidebarModeSelect?.addEventListener("change", async (e) => {
-  const mode = e.target.value;
-  await chrome.storage.local.set({ sidebarMode: mode });
-  syncAvailabilityFromCurrentState();
+sidebarModeSelect.addEventListener("change", async () => {
+  await chrome.storage.local.set({ sidebarMode: sidebarModeSelect.value });
   await sendToActiveTab({ action: "setLayoutSettings" });
 });
 
 for (const id of SUB_CONTROLS) {
   const el = document.getElementById(id);
-  if (!el) continue;
-  const action = el.dataset.action;
-  if (el.type === "range") {
-    el.addEventListener("input", async (e) => {
-      const value = parseInt(e.target.value);
-      setCommentsWidthDisplay(value);
-      await chrome.storage.local.set({ [id]: value });
-    });
-
-    el.addEventListener("change", async (e) => {
-      const value = parseInt(e.target.value);
-      setCommentsWidthDisplay(value);
-      await chrome.storage.local.set({ [id]: value });
-      if (action) await sendToActiveTab({ action, commentsWidth: value });
-    });
-    continue;
-  }
-
-  el.addEventListener("change", async (e) => {
-    const value = e.target.checked;
+  const { action } = el.dataset;
+  el.addEventListener("change", async () => {
+    const value = el.checked;
     // Turning spoiler mode on always starts blurred, even if the in-page eye was last switched off.
     await chrome.storage.local.set({ [id]: value, ...(id === "spoilerMode" && value && { spoilerBlur: true }) });
     if (action) await sendToActiveTab({ action, key: id, value });
   });
 }
 
-commentsWidthReset?.addEventListener("click", async () => {
-  if (commentsWidthReset.style.pointerEvents === "none") return;
-  await chrome.storage.local.set({ commentsWidth: null });
-  setCommentsWidthDisplay(null);
-  await sendToActiveTab({ action: "setUiSettings", commentsWidth: null });
-});
+commentsWidthReset.addEventListener("click", () => chrome.storage.local.set({ commentsWidth: null }));
 
 resetBtn.addEventListener("click", async () => {
   await chrome.storage.local.set(DEFAULTS);
-  
-  if (extensionToggle) extensionToggle.checked = DEFAULTS.extensionEnabled;
-  setSidebarMode(DEFAULTS.sidebarMode);
-  for (const id of SUB_CONTROLS) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    if (id === "commentsWidth") {
-      setCommentsWidthDisplay(DEFAULTS.commentsWidth);
-    } else {
-      el.checked = DEFAULTS[id];
-    }
-  }
-  
-  syncAvailabilityFromCurrentState();
   await sendToActiveTab({ action: "setLayoutSettings" });
-});
-
-chrome.storage.onChanged.addListener((changes) => {
-  for (const key in changes) {
-    const el = document.getElementById(key);
-    if (!el || el.type === "checkbox") {
-      if (el) el.checked = changes[key].newValue ?? DEFAULTS[key];
-    }
-  }
-
-  if (changes.sidebarMode) {
-    setSidebarMode(changes.sidebarMode.newValue ?? DEFAULTS.sidebarMode);
-  }
-
-  if (changes.extensionEnabled) {
-    if (extensionToggle) extensionToggle.checked = changes.extensionEnabled.newValue ?? DEFAULTS.extensionEnabled;
-  }
-
-  if (changes.commentsWidth) {
-    setCommentsWidthDisplay(changes.commentsWidth.newValue);
-  }
-
-  if (changes.themeOverride) {
-    currentThemeOverride = changes.themeOverride.newValue;
-    applyThemeWithOverride();
-  }
-
-  syncAvailabilityFromCurrentState();
 });
