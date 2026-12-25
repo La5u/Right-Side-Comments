@@ -288,8 +288,7 @@ function applySidebarOrder(sec, comments, related) {
   const grid = Boolean(related?.classList.contains("rsc-grid"));
 
   // Our own box also survives YouTube reordering comments/related videos when the page crosses a resize breakpoint.
-  const shell = ensureCommentsShell(sec, staticCommentBox || grid);
-  shell.classList.toggle("rsc-sticky", grid);
+  const shell = ensureCommentsShell(sec, staticCommentBox);
   if (comments.parentNode !== shell) shell.append(comments);
 
   placeCommentsShell(sec, shell, { related, pinComments, grid });
