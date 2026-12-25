@@ -98,6 +98,7 @@ input:checked + .slider:before { transform: translateX(18px); }
     --mode-select-disabled-bg: #ececec;
     --mode-select-disabled-border: #cfcfcf;
     --footer-fg: #666;
+    --divider-color: #d1d5db;
   }
 }
 
