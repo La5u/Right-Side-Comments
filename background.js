@@ -20,7 +20,6 @@ async function syncActionIconFromStorage() {
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
     chrome.storage.local.set(DEFAULTS);
-    chrome.tabs.create({ url: "https://lasu.dev/right-side-comments" });
   }
   syncActionIconFromStorage();
 });
