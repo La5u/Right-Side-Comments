@@ -145,6 +145,10 @@ ytd-watch-flexy:is([fullscreen], :not([is-two-columns_])) #rsc-resizer {
   display: none;
 }
 
+html.rsc-enabled.rsc-hide-related #related {
+  display: none !important;
+}
+
 /* Related videos as a grid below the description */
 #related.rsc-grid {
   margin-top: 24px;

@@ -77,7 +77,6 @@ function placeRelated(related = qs("#related")) {
   const { extensionEnabled, sidebarMode, relatedMode } = cachedSettings;
   const mode = extensionEnabled ? relatedMode : "sidebar";
   const below = qs("ytd-watch-flexy #below");
-  related.style.display = mode === "hidden" ? "none" : "";
 
   const grid = Boolean(below) && mode === "grid" && sidebarMode !== "disabled" && !isSingleColumn();
   related.classList.toggle("rsc-grid", grid);
@@ -106,6 +105,12 @@ function ensureCommentsShell(sec, fixedHeight) {
 let savedScroll = null;
 const currentVideoKey = () => new URL(location.href).searchParams.get("v") || location.pathname;
 const getCommentsScroller = () => qs(`#${COMMENTS_SHELL_ID}`);
+
+// In a narrow window the box can sit outside the sidebar, and YouTube may have put the related videos in it.
+function removeCommentsShell() {
+  const shell = getCommentsScroller();
+  shell?.replaceWith(...shell.childNodes);
+}
 
 function saveScroll({ target }) {
   if (target !== getCommentsScroller() || !target.clientHeight) return;
@@ -246,7 +251,7 @@ function clearUiSettings() {
   toggleResizer(false);
   const root = document.documentElement;
   const widthChanged = root?.classList.contains("rsc-custom-width") || root?.style.getPropertyValue("--comments-width");
-  root?.classList.remove("rsc-enabled", "rsc-hide-inner-scrollbar", "rsc-hide-outer-scrollbar", "rsc-compact-margins", "rsc-hide-side-margins", "rsc-custom-width", "rsc-spoiler");
+  root?.classList.remove("rsc-enabled", "rsc-hide-inner-scrollbar", "rsc-hide-outer-scrollbar", "rsc-compact-margins", "rsc-hide-side-margins", "rsc-custom-width", "rsc-spoiler", "rsc-hide-related");
   root?.style.removeProperty("--comments-width");
   if (widthChanged) window.dispatchEvent(new Event("resize"));
 }
@@ -260,7 +265,7 @@ async function restoreDefaultSidebarLayout(signal) {
   const below = await waitFor("#below", { signal });
   if (signal?.aborted || !below) return false;
   below.append(comments);
-  qs(`#${COMMENTS_SHELL_ID}`, sec)?.remove();
+  removeCommentsShell();
   return true;
 }
 
@@ -312,14 +317,14 @@ async function toggleSidebar(sidebarEnabled, signal = startRun("layout")) {
   if (signal.aborted || !sec) return false;
 
   if (!comments) {
-    qs(`#${COMMENTS_SHELL_ID}`, sec)?.remove();
+    removeCommentsShell();
     return false;
   }
 
   return applySidebarOrder(sec, comments, related);
 }
 
-function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, resizeGrip, hideSideMargins, sidebarMode } = cachedSettings) {
+function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, resizeGrip, hideSideMargins, sidebarMode, relatedMode } = cachedSettings) {
   const root = document.documentElement;
   if (!root) return;
   const isDefaultSidebar = sidebarMode === "default";
@@ -331,6 +336,7 @@ function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, comme
   root.classList.toggle("rsc-compact-margins", isDefaultSidebar && compactMargins);
   root.classList.toggle("rsc-hide-inner-scrollbar", isDefaultSidebar && innerScrollbar);
   root.classList.toggle("rsc-hide-outer-scrollbar", outerScrollbar);
+  root.classList.toggle("rsc-hide-related", relatedMode === "hidden");
   root.classList.toggle("rsc-hide-side-margins", nextHideSideMargins);
   root.classList.toggle("rsc-custom-width", Boolean(nextWidth));
   applySpoilerSettings();
@@ -458,7 +464,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     }
   }
   if (changes.extensionEnabled) applyFromStorage();
-  else if (cachedSettings.extensionEnabled && supportedVideoPage()) applyUiSettings();
+  else if (cachedSettings.extensionEnabled && supportedVideoPage()) {
+    applyUiSettings();
+    if (changes.sidebarMode) applySidebarLayoutState();
+  }
   if (changes.relatedMode) scheduleSidebarReflow();
 });
 

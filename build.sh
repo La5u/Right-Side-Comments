@@ -23,15 +23,8 @@ mkdir -p "$TEMP_DIR"
 for browser in chromium firefox; do
   echo "Building $browser..."
 
-  # Copy all other files, excluding unwanted ones
-  for item in *; do
-    case "$item" in
-      .git|docs|README.md|NOTES.md|TODO.md|build.sh|manifest.json|manifest.*.json|*.zip|build_temp_*|a)
-        continue
-        ;;
-    esac
-    cp -r "$item" "$TEMP_DIR/"
-  done
+  # Only what the extension needs at runtime
+  cp -r assets LICENSE *.js popup.css popup.html style.css "$TEMP_DIR/"
 
   # Copy the appropriate manifest last to ensure it's not overwritten
   cp "manifest.$browser.json" "$TEMP_DIR/manifest.json"

@@ -12,7 +12,7 @@ Move YouTube comments to the right sidebar on watch pages.
 - `Extension`: turn the whole extension on/off (Ctrl+Shift+Y).
 - `Sidebar`: choose between the custom right-side comments layout, the built-in panel, or disabled.
 - `Expand description`: expand when the extension is enabled; collapse when disabled.
-- `Related videos`: show them in the sidebar, as a grid below the description (comments then stay on screen while you scroll), or hide them.
+- `Related videos`: show them in the sidebar, as a grid below the description (needs the comments sidebar and a window wide enough for two columns), or hide them.
 - `Fullscreen comments`: use YouTube's fullscreen comments button while fullscreen is active.
 - `Hide scrollbar`: hide scrollbars on the comments area. Supports inner (comments section) and outer (entire sidebar) scrollbars separately.
 

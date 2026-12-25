@@ -103,12 +103,9 @@ themeToggle.addEventListener("click", () => {
 
 extensionToggle.addEventListener("change", () => chrome.storage.local.set({ extensionEnabled: extensionToggle.checked }));
 
-sidebarModeSelect.addEventListener("change", async () => {
-  await chrome.storage.local.set({ sidebarMode: sidebarModeSelect.value });
-  await sendToActiveTab({ action: "setLayoutSettings" });
-});
-
-relatedModeSelect.addEventListener("change", () => chrome.storage.local.set({ relatedMode: relatedModeSelect.value }));
+for (const select of [sidebarModeSelect, relatedModeSelect]) {
+  select.addEventListener("change", () => chrome.storage.local.set({ [select.id]: select.value }));
+}
 
 for (const id of SUB_CONTROLS) {
   const el = document.getElementById(id);
@@ -121,7 +118,9 @@ for (const id of SUB_CONTROLS) {
   });
 }
 
-commentsWidthReset.addEventListener("click", () => chrome.storage.local.set({ commentsWidth: null }));
+commentsWidthReset.addEventListener("click", () => {
+  if (!document.getElementById("resizeGrip").disabled) chrome.storage.local.set({ commentsWidth: null });
+});
 
 resetBtn.addEventListener("click", async () => {
   await chrome.storage.local.set(DEFAULTS);
