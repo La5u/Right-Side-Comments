@@ -144,3 +144,46 @@ html.rsc-enabled.rsc-custom-width #secondary.ytd-watch-flexy {
 ytd-watch-flexy:is([fullscreen], :not([is-two-columns_])) #rsc-resizer {
   display: none;
 }
+
+/* Related videos as a grid below the description */
+#related.rsc-grid {
+  margin-top: 24px;
+}
+
+#related.rsc-grid :is(#items, #contents):has(> yt-lockup-view-model) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-auto-flow: dense; /* fills the gaps before full-width shelves */
+  gap: 24px 16px;
+}
+
+#related.rsc-grid :is(#items, #contents) > :not(yt-lockup-view-model) {
+  grid-column: 1 / -1;
+}
+
+#related.rsc-grid yt-lockup-view-model {
+  min-width: 0;
+  margin: 0;
+}
+
+#related.rsc-grid .ytLockupViewModelHost {
+  flex-direction: column;
+  gap: 12px;
+}
+
+#related.rsc-grid :is(.ytLockupViewModelContentImage, .ytLockupViewModelMetadata) {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none;
+  padding: 0;
+}
+
+/* Comments stay on screen beside the grid, unless pinned above an open chat, playlist or panel they would cover */
+#rsc-comments-shell.rsc-sticky {
+  position: sticky;
+  top: 65px;
+}
+
+#rsc-comments-shell.rsc-sticky:has(+ #secondary-inner :is(ytd-live-chat-frame, ytd-playlist-panel-renderer:not([hidden]), [visibility$="EXPANDED"])) {
+  position: static;
+}

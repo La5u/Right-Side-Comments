@@ -1,6 +1,7 @@
 const extensionToggle = document.getElementById("extensionToggle");
 const extensionToggleLabel = document.getElementById("extensionToggleLabel");
 const sidebarModeSelect = document.getElementById("sidebarMode");
+const relatedModeSelect = document.getElementById("relatedMode");
 const commentsWidthReset = document.getElementById("commentsWidthReset");
 const resetBtn = document.getElementById("resetBtn");
 const themeToggle = document.getElementById("themeToggle");
@@ -50,16 +51,19 @@ const SUB_CONTROLS = Object.keys(DEFAULTS).filter((key) => document.getElementBy
 
 // Shows the stored settings; runs when the popup opens and on every change.
 async function render() {
-  const settings = await chrome.storage.local.get(DEFAULTS);
+  const settings = await self.rscLoadSettings();
   const { extensionEnabled, sidebarMode, themeOverride } = settings;
 
   if (themeOverride) document.documentElement.dataset.theme = themeOverride;
   else document.documentElement.removeAttribute("data-theme");
 
   extensionToggle.checked = extensionEnabled;
-  sidebarModeSelect.value = sidebarMode;
-  sidebarModeSelect.disabled = !extensionEnabled;
-  sidebarModeSelect.closest(".row").classList.toggle("dimmer", !extensionEnabled);
+  for (const select of [sidebarModeSelect, relatedModeSelect]) {
+    select.value = settings[select.id];
+    select.disabled = !extensionEnabled;
+    select.closest(".row").classList.toggle("dimmer", !extensionEnabled);
+  }
+  relatedModeSelect.querySelector('[value="grid"]').disabled = sidebarMode === "disabled";
 
   for (const id of SUB_CONTROLS) {
     const el = document.getElementById(id);
@@ -103,6 +107,8 @@ sidebarModeSelect.addEventListener("change", async () => {
   await chrome.storage.local.set({ sidebarMode: sidebarModeSelect.value });
   await sendToActiveTab({ action: "setLayoutSettings" });
 });
+
+relatedModeSelect.addEventListener("change", () => chrome.storage.local.set({ relatedMode: relatedModeSelect.value }));
 
 for (const id of SUB_CONTROLS) {
   const el = document.getElementById(id);

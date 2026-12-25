@@ -3,7 +3,7 @@ self.RSC_DEFAULTS = {
   extensionEnabled: true,
   sidebarMode: "default",
   autoExpand: true,
-  showRelated: true,
+  relatedMode: "sidebar",
   innerScrollbar: true,
   outerScrollbar: false,
   compactMargins: true,
@@ -16,4 +16,11 @@ self.RSC_DEFAULTS = {
   commentsWidth: null,
   hideSideMargins: false,
   themeOverride: null,
+};
+
+// Stored settings with defaults filled in. relatedMode replaced the older showRelated switch.
+self.rscLoadSettings = async () => {
+  const { showRelated, ...settings } = await chrome.storage.local.get({ ...self.RSC_DEFAULTS, relatedMode: null, showRelated: true });
+  settings.relatedMode ??= showRelated ? "sidebar" : "hidden";
+  return settings;
 };

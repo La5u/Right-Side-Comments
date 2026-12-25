@@ -1,8 +1,6 @@
 const qs = (s, root = document) => root?.querySelector(s) || null;
 const DEFAULT_SETTINGS = self.RSC_DEFAULTS;
 const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS);
-const withDefaults = (values = {}) =>
-  Object.fromEntries(SETTINGS_KEYS.map((key) => [key, values[key] ?? DEFAULT_SETTINGS[key]]));
 const COMMENTS_SHELL_ID = "rsc-comments-shell";
 const COMMENTS_MAX_HEIGHT = "calc(100vh - 75px)";
 // Comments is the only toggle directly under the player's quick actions (like/dislike are nested); aria-label is localized.
@@ -36,7 +34,7 @@ let cachedSettings = { ...DEFAULT_SETTINGS };
 let resizeRafId = 0;
 
 async function syncSettings() {
-  cachedSettings = withDefaults(await chrome.storage.local.get(SETTINGS_KEYS));
+  cachedSettings = await self.rscLoadSettings();
 }
 
 function waitFor(target, { signal, root = document.documentElement } = {}) {
@@ -70,13 +68,29 @@ function waitFor(target, { signal, root = document.documentElement } = {}) {
   });
 }
 
-function setRelatedDisplay(rel, showRelated) {
-  if (rel) rel.style.display = showRelated ? "" : "none";
+// In a narrow window YouTube hides the sidebar and moves its content below the video.
+const isSingleColumn = () => Boolean(qs("ytd-watch-flexy[is-single-column]"));
+
+// Grid moves the related videos below the description.
+function placeRelated(related = qs("#related")) {
+  if (!related) return;
+  const { extensionEnabled, sidebarMode, relatedMode } = cachedSettings;
+  const mode = extensionEnabled ? relatedMode : "sidebar";
+  const below = qs("ytd-watch-flexy #below");
+  related.style.display = mode === "hidden" ? "none" : "";
+
+  const grid = Boolean(below) && mode === "grid" && sidebarMode !== "disabled" && !isSingleColumn();
+  related.classList.toggle("rsc-grid", grid);
+  if (grid) {
+    if (related.parentNode !== below) below.insertBefore(related, qs(":scope > ytd-comments", below));
+  } else if (related.parentNode === below && !isSingleColumn()) {
+    qs("#secondary-inner")?.append(related);
+  }
 }
 
 // Fixed height, or only as tall as the comments, up to the same limit.
 function ensureCommentsShell(sec, fixedHeight) {
-  const shell = qs(`#${COMMENTS_SHELL_ID}`, sec) || Object.assign(document.createElement("div"), { id: COMMENTS_SHELL_ID });
+  const shell = qs(`#${COMMENTS_SHELL_ID}`) || Object.assign(document.createElement("div"), { id: COMMENTS_SHELL_ID });
   Object.assign(shell.style, {
     height: fixedHeight ? COMMENTS_MAX_HEIGHT : "",
     maxHeight: COMMENTS_MAX_HEIGHT,
@@ -107,25 +121,16 @@ function restoreScroll() {
 // Restores once the comments are visible again, e.g. after leaving fullscreen.
 const scrollerResizeObserver = new ResizeObserver(restoreScroll);
 
-function placeSidebarNode(sec, node, { related, pinComments } = {}) {
-  if (!sec || !node) return false;
-
-  if (pinComments) {
-    const anchor = qs("#secondary-inner", sec) || sec.firstElementChild;
-    if (anchor && anchor !== node && anchor.parentNode === sec) {
-      if (node.nextElementSibling !== anchor) sec.insertBefore(node, anchor);
-    }
-    else if (node.parentNode !== sec) sec.append(node);
-    return true;
+function placeCommentsShell(sec, shell, { related, pinComments, grid }) {
+  const inner = qs("#secondary-inner", sec);
+  // YouTube moves the related videos next to the comments, so into our box, when the window gets narrow.
+  if (shell.contains(related)) qs("ytd-watch-flexy #below")?.append(shell, related);
+  const next = pinComments && !isSingleColumn() ? inner : !grid && related;
+  if (next) {
+    if (shell.nextElementSibling !== next) next.before(shell);
+  } else if (shell.parentNode !== sec || shell.nextElementSibling === inner) {
+    sec.append(shell);
   }
-
-  if (related?.parentNode && related.parentNode !== node) {
-    if (node.nextElementSibling !== related) related.parentNode.insertBefore(node, related);
-    return true;
-  }
-
-  if (node.parentNode !== sec) sec.append(node);
-  return true;
 }
 
 let blurButton = null;
@@ -275,23 +280,25 @@ async function waitForCurrentWatchVideo(watch, signal) {
   });
 }
 
-function applySidebarOrder({ showRelated, staticCommentBox, pinComments } = {}, sec, comments, related) {
+function applySidebarOrder(sec, comments, related) {
   if (!sec || !comments) return false;
 
-  const relatedEl = related || qs("#related", sec);
-  setRelatedDisplay(relatedEl, showRelated);
+  const { staticCommentBox, pinComments } = cachedSettings;
+  placeRelated(related);
+  const grid = Boolean(related?.classList.contains("rsc-grid"));
 
   // Our own box also survives YouTube reordering comments/related videos when the page crosses a resize breakpoint.
-  const shell = ensureCommentsShell(sec, staticCommentBox);
+  const shell = ensureCommentsShell(sec, staticCommentBox || grid);
+  shell.classList.toggle("rsc-sticky", grid);
   if (comments.parentNode !== shell) shell.append(comments);
 
-  placeSidebarNode(sec, shell, { related: relatedEl, pinComments });
+  placeCommentsShell(sec, shell, { related, pinComments, grid });
   scrollerResizeObserver.observe(shell);
   restoreScroll();
   return true;
 }
 
-async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox, pinComments } = {}, signal = startRun("layout")) {
+async function toggleSidebar(sidebarEnabled, signal = startRun("layout")) {
   if (!supportedVideoPage()) return;
 
   if (!sidebarEnabled) {
@@ -301,7 +308,7 @@ async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox, pi
   const [sec, comments, related] = await Promise.all([
     waitFor("div#secondary.ytd-watch-flexy", { signal }), // full name required so it only works on watch pages
     waitFor("ytd-comments#comments", { signal }),
-    showRelated ? waitFor("#related", { signal }) : qs("#related"),
+    cachedSettings.relatedMode === "hidden" ? qs("#related") : waitFor("#related", { signal }),
   ]);
   if (signal.aborted || !sec) return false;
 
@@ -310,7 +317,7 @@ async function toggleSidebar(sidebarEnabled, { showRelated, staticCommentBox, pi
     return false;
   }
 
-  return applySidebarOrder({ showRelated, staticCommentBox, pinComments }, sec, comments, related);
+  return applySidebarOrder(sec, comments, related);
 }
 
 function applyUiSettings({ innerScrollbar, outerScrollbar, compactMargins, commentsWidth, resizeGrip, hideSideMargins, sidebarMode } = cachedSettings) {
@@ -379,12 +386,13 @@ async function applyBuiltinSidebar() {
 async function applySidebarLayoutState() {
   if (!supportedVideoPage()) return;
   if (!cachedSettings.extensionEnabled) return;
+  placeRelated();
 
   if (cachedSettings.sidebarMode === "builtin") {
     await applyBuiltinSidebar();
   } else {
     qs(BUILTIN_COMMENT_CLOSE_BUTTON_SELECTOR)?.click();
-    await toggleSidebar(cachedSettings.sidebarMode === "default", cachedSettings);
+    await toggleSidebar(cachedSettings.sidebarMode === "default");
   }
 }
 
@@ -395,17 +403,15 @@ async function applyFromStorage() {
   }
 
   await syncSettings();
-  const related = qs("#related");
+  placeRelated();
 
   if (!cachedSettings.extensionEnabled) {
     clearUiSettings();
-    setRelatedDisplay(related, true);
-    await toggleSidebar(false, cachedSettings);
+    await toggleSidebar(false);
     qs(BUILTIN_COMMENT_CLOSE_BUTTON_SELECTOR)?.click();
     await applyDescriptionBehavior(false);
     return;
   }
-  if (cachedSettings.sidebarMode !== "default") setRelatedDisplay(related, cachedSettings.showRelated);
   applyUiSettings();
   
   await applySidebarLayoutState();
@@ -417,11 +423,12 @@ function scheduleSidebarReflow() {
   if (resizeRafId) cancelAnimationFrame(resizeRafId);
   resizeRafId = requestAnimationFrame(() => {
     resizeRafId = 0;
-    if (!supportedVideoPage() || !cachedSettings.extensionEnabled || cachedSettings.sidebarMode !== "default" || document.fullscreenElement) return;
+    if (!supportedVideoPage() || !cachedSettings.extensionEnabled || document.fullscreenElement) return;
+    if (cachedSettings.sidebarMode !== "default") return placeRelated();
     const sec = qs("div#secondary.ytd-watch-flexy");
     const comments = qs("ytd-comments#comments");
     const related = qs("#related");
-    applySidebarOrder(cachedSettings, sec, comments, related);
+    applySidebarOrder(sec, comments, related);
   });
 }
 
@@ -453,23 +460,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
   if (changes.extensionEnabled) applyFromStorage();
   else if (cachedSettings.extensionEnabled && supportedVideoPage()) applyUiSettings();
+  if (changes.relatedMode) scheduleSidebarReflow();
 });
 
 const messageHandlers = {
   async setAutoExpand({ value } = {}) {
     await applyDescriptionBehavior(value ?? cachedSettings.autoExpand);
-  },
-  async setShowRelated({ value } = {}) {
-    const showRelated = value ?? cachedSettings.showRelated;
-    if (!cachedSettings.extensionEnabled) {
-      setRelatedDisplay(qs("#related"), true);
-      return;
-    }
-    if (cachedSettings.sidebarMode === "default" && !document.fullscreenElement) {
-      await toggleSidebar(true, { ...cachedSettings, showRelated });
-      return;
-    }
-    setRelatedDisplay(qs("#related"), showRelated);
   },
   async setLayoutSettings({ key, value } = {}) {
     if (!key) {

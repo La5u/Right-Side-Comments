@@ -38,11 +38,12 @@
     </div>
 
     <div class="row">
-      <label for="showRelated">Related videos</label>
-      <label class="switch">
-        <input type="checkbox" id="showRelated" data-action="setShowRelated" />
-        <span class="slider"></span>
-      </label>
+      <label for="relatedMode">Related videos</label>
+      <select id="relatedMode" class="mode-select">
+        <option value="sidebar">Sidebar</option>
+        <option value="grid">Grid</option>
+        <option value="hidden">Hidden</option>
+      </select>
     </div>
 
     <div class="row">
